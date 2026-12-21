@@ -1,138 +1,217 @@
 # Intelligent Network Intrusion Detection System
 
-### CIC-IDS-2017 | Benign vs. Malicious Traffic
+An intrusion detection project that uses machine learning to classify network flows as **Benign** or **Malicious**. The project analyzes the CIC-IDS-2017 dataset and provides a complete, reproducible Jupyter Notebook workflow.
 
-![Python 3.14](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
-![Jupyter Notebook](https://img.shields.io/badge/Project-Jupyter%20Notebook-F37626?logo=jupyter&logoColor=white)
-![scikit-learn](https://img.shields.io/badge/ML-scikit--learn-F7931E?logo=scikitlearn&logoColor=white)
+## Project Overview
 
-An end-to-end machine-learning notebook for exploring CIC-IDS-2017 network-flow data, comparing intrusion-detection models, and evaluating a binary classifier's ability to detect malicious traffic.
+The primary model uses a binary classification approach:
 
-> **At a glance:** eight Parquet datasets, capture-day-aware evaluation, model comparison and tuning, and detailed binary and attack-family metrics.
+- **0 — Benign**
+- **1 — Malicious**
 
-## Contents
+The workflow includes data loading, streaming deduplication, preprocessing, capture-day-aware model selection, final evaluation, attack-family analysis, and model export.
 
-- [Overview](#overview)
-- [Repository structure](#repository-structure)
-- [Dataset](#dataset)
-- [Installation](#installation)
-- [Run the notebook](#run-the-notebook)
-- [Evaluation design](#evaluation-design)
-- [Runtime and memory](#runtime-and-memory)
-- [Limitations](#limitations)
-- [Troubleshooting](#troubleshooting)
+## Key Features
 
-## Overview
+- Streams all eight CIC-IDS-2017 Parquet files in batches
+- Uses a disk-backed SQLite index to remove duplicate flows
+- Keeps a bounded uniform random sample for representative evaluation
+- Separates a label-aware sample for supplementary class-coverage analysis
+- Prevents capture-day overlap between development and test data
+- Evaluates Logistic Regression, Random Forest, Decision Tree, HistGradientBoosting, and a dummy baseline
+- Uses nested, capture-day-aware cross-validation
+- Reports confusion matrices, ROC-AUC, precision, recall, F1, F2, and average precision
+- Saves the selected model to `final_ids_model.joblib`
 
-The project classifies each network flow as **Benign (0)** or **Malicious (1)**. It compares a dummy baseline with logistic regression, decision tree, random forest, and histogram gradient boosting.
-
-The preprocessing pipeline handles infinite values, imputes missing data, and removes constant features inside each training fold. The notebook reports class metrics, confusion matrices, ROC and precision-recall curves, and detection recall for individual attack families.
-
-This is an offline research project, not a live network monitor.
-
-## Repository structure
+## Repository Structure
 
 ```text
 machine_project/
 ├── IDS_Project_Description.pdf
-├── README.md
 └── IDS_Submission/
     ├── Data/
-    │   └── *.parquet
-    ├── IDS_Project_Final_Notebook_Ready_For_Submission.ipynb
+    │   ├── Benign-Monday-no-metadata.parquet
+    │   ├── Botnet-Friday-no-metadata.parquet
+    │   ├── Bruteforce-Tuesday-no-metadata.parquet
+    │   ├── DDoS-Friday-no-metadata.parquet
+    │   ├── DoS-Wednesday-no-metadata.parquet
+    │   ├── Infiltration-Thursday-no-metadata.parquet
+    │   ├── Portscan-Friday-no-metadata.parquet
+    │   └── WebAttacks-Thursday-no-metadata.parquet
+    ├── IDS_Project_Final_Notebook_Quality_Improved.ipynb
+    ├── final_ids_model.joblib
     └── requirements.txt
 ```
 
 ## Dataset
 
-Place the eight CIC-IDS-2017 Parquet files in `IDS_Submission/Data/`. The notebook searches recursively from its working directory, but this location is recommended.
+This project uses CIC-IDS-2017 network traffic data stored in eight Parquet files.
 
-| File | Capture day |
+| Capture Day | Dataset File |
 |---|---|
-| `Benign-Monday-no-metadata.parquet` | Monday |
-| `Botnet-Friday-no-metadata.parquet` | Friday |
-| `Bruteforce-Tuesday-no-metadata.parquet` | Tuesday |
-| `DDoS-Friday-no-metadata.parquet` | Friday |
-| `DoS-Wednesday-no-metadata.parquet` | Wednesday |
-| `Infiltration-Thursday-no-metadata.parquet` | Thursday |
-| `Portscan-Friday-no-metadata.parquet` | Friday |
-| `WebAttacks-Thursday-no-metadata.parquet` | Thursday |
+| Monday | `Benign-Monday-no-metadata.parquet` |
+| Tuesday | `Bruteforce-Tuesday-no-metadata.parquet` |
+| Wednesday | `DoS-Wednesday-no-metadata.parquet` |
+| Thursday | `Infiltration-Thursday-no-metadata.parquet` |
+| Thursday | `WebAttacks-Thursday-no-metadata.parquet` |
+| Friday | `Botnet-Friday-no-metadata.parquet` |
+| Friday | `DDoS-Friday-no-metadata.parquet` |
+| Friday | `Portscan-Friday-no-metadata.parquet` |
 
-All eight files are required to run the notebook from beginning to end. If you choose not to store the datasets in your GitHub repository, obtain them separately and place them in the folder above.
+The notebook supports placing the files in:
+
+- The notebook directory
+- A `Data/` subdirectory
+- A `data/` subdirectory
+- `/kaggle/input` for Kaggle environments
+
+## Evaluation Method
+
+To reduce temporal leakage, Wednesday was selected before modelling as the final held-out test day.
+
+- **Final test day:** Wednesday
+- **Development capture days:** Monday, Tuesday, Thursday, and Friday
+- **Model tuning:** Capture-day-aware group cross-validation
+- **Final threshold:** 0.50, fixed before test evaluation
+- **Primary modelling sample:** 20,000 unique flows
+- **Final test sample:** 5,185 flows
+- **Full dataset deduplicated:** 2,231,806 unique labelled flows
+
+Friday, Thursday, and Tuesday were used as outer cross-validation holdouts. Monday remained a benign-only training day in every development fold.
+
+## Results
+
+The selected model was **Logistic Regression**.
+
+### Primary Held-Out Wednesday Evaluation
+
+| Metric | Result |
+|---|---:|
+| Accuracy | 83.59% |
+| Balanced Accuracy | 79.35% |
+| Malicious Precision | 83.35% |
+| Malicious Recall | 65.62% |
+| Malicious F1 | 73.43% |
+| Malicious F2 | 68.54% |
+| ROC-AUC | 91.69% |
+| Average Precision | 82.61% |
+| Specificity | 93.07% |
+| False Positive Rate | 6.93% |
+
+### Confusion Matrix
+
+|  | Predicted Benign | Predicted Malicious |
+|---|---:|---:|
+| **Actual Benign** | 3,158 | 235 |
+| **Actual Malicious** | 616 | 1,176 |
+
+The model correctly identifies most benign traffic, but misses 616 malicious flows in the held-out Wednesday sample. The final threshold is deployment-specific and should be recalibrated on a separate SOC or operational calibration period.
 
 ## Installation
 
-The steps below are for Windows PowerShell. Run them from the repository root. Python 3.14 was used to validate this environment.
+### 1. Clone the repository
 
-```powershell
-py -3.14 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
+```bash
+git clone https://github.com/<your-username>/<your-repository>.git
+cd <your-repository>
 ```
 
-### Lightweight setup for VS Code
+### 2. Create a virtual environment
 
-Install the libraries used by the notebook without installing the full JupyterLab/Notebook bundle:
-
-```powershell
-python -m pip install numpy pandas pyarrow matplotlib seaborn scikit-learn ipykernel jinja2
+```bash
+python -m venv .venv
 ```
 
-`jinja2` is required for the notebook's formatted Pandas tables.
-
-### Full Jupyter installation
-
-To install the complete environment defined by this project, including Jupyter:
+Activate it on Windows:
 
 ```powershell
-python -m pip install -r .\IDS_Submission\requirements.txt
+.venv\Scripts\Activate.ps1
 ```
 
-## Run the notebook
+Activate it on Linux or macOS:
 
-1. Install the **Python** and **Jupyter** extensions in VS Code.
-2. Open `IDS_Submission\IDS_Project_Final_Notebook_Ready_For_Submission.ipynb`.
-3. Select the notebook kernel at `.venv\Scripts\python.exe`.
-4. Run all cells in order, starting from the first cell.
+```bash
+source .venv/bin/activate
+```
 
-After a kernel restart, rerun the cells from the beginning to restore variables and model state.
+### 3. Install dependencies
 
-## Evaluation design
+```bash
+cd IDS_Submission
+pip install -r requirements.txt
+```
 
-- **Primary evaluation:** one complete capture day is held out from model development and used for final testing. This reduces the chance that related flows from a day appear in both training and test sets.
-- **Model selection and tuning:** performed only on development data. Grid search uses leave-one-capture-day-out cross-validation; the held-out test day is not used for tuning.
-- **Supplementary evaluation:** a separate label-stratified row split improves representation of rare attack labels, but flows from the same capture day can cross partitions. Treat its results as supplementary and potentially more optimistic.
-- **Attack-family metrics:** measure binary detection recall for each attack label; the classifier does not predict the exact attack type.
+## Usage
 
-Some attack families occur on only one capture day. As a result, a strict day-based split may not include every family on both sides. Interpret per-family scores alongside their support and confidence intervals.
+### Run the notebook
 
-## Runtime and memory
+```bash
+jupyter notebook IDS_Project_Final_Notebook_Quality_Improved.ipynb
+```
 
-The primary experiment defaults to `MAX_ROWS = None`, which uses all cleaned rows and can require substantial memory and time. The supplementary experiment is capped at `STRATIFIED_MAX_ROWS = 200_000`.
+Run every cell from top to bottom in a clean Python session.
 
-For an exploratory run on limited hardware, set `MAX_ROWS` to a positive integer in the notebook's runtime settings cell. Report that cap with any results; metrics from sampled data must not be presented as full-dataset results. The notebook retains rare labels and raises an error if the cap is too small to do so safely.
+The notebook will:
 
-Grid search runs one job at a time to reduce peak memory use. This lowers parallel resource usage but can make tuning slower.
+1. Scan the eight dataset files.
+2. Detect duplicate network flows.
+3. Create a representative modelling sample.
+4. Compare model families.
+5. Tune the selected model.
+6. Evaluate the final pipeline on Wednesday.
+7. Save `final_ids_model.joblib`.
+
+## Requirements
+
+- Python 3.10 or newer
+- NumPy
+- Pandas
+- PyArrow
+- Matplotlib
+- Seaborn
+- Scikit-learn 1.2 or newer
+- Jupyter
+- IPython
+
+## Model Artifact
+
+The notebook saves the final Logistic Regression pipeline as:
+
+```text
+IDS_Submission/final_ids_model.joblib
+```
+
+The artifact currently contains a custom preprocessing function. Because it is defined inside the notebook, it may require the notebook's preprocessing function to be registered under the same module name before standalone loading:
+
+```python
+import joblib
+
+model = joblib.load("IDS_Submission/final_ids_model.joblib")
+```
+
+For fully portable deployment, move custom preprocessing functions into a standalone Python module and update the notebook to save them with that module.
 
 ## Limitations
 
-- CIC-IDS-2017 represents a specific lab environment; results may not generalize to other networks.
-- A single held-out capture day is informative but is not a substitute for repeated evaluation on independent data.
-- The label-stratified split is more optimistic than the primary day-disjoint evaluation.
-- This notebook does not provide live traffic ingestion, alert triage, or production deployment controls.
+- The representative primary sample contains only 20,000 flows.
+- A held-out operational dataset is required for deployment validation.
+- CIC-IDS-2017 contains known capture and duplication artifacts.
+- The 0.50 threshold was not optimized on the final test day.
+- Some attack families are absent or underrepresented in the Wednesday holdout.
+- The model should be recalibrated and tested before use in a production SOC environment.
 
-## Troubleshooting
+## Future Improvements
 
-| Issue | What to check |
-|---|---|
-| `ModuleNotFoundError` | Confirm the notebook uses `.venv\Scripts\python.exe`, then install the missing package in that environment. |
-| Missing Parquet file | Verify all eight exact filenames are under `IDS_Submission\Data\`. |
-| Pandas `.style` error mentioning Jinja2 | Install it with `python -m pip install jinja2` in the active environment. |
-| Memory error during training | Close memory-heavy applications and use a documented `MAX_ROWS` cap for an exploratory run. |
-| Variables missing after a kernel restart | Rerun the notebook from the first cell. |
+- Export the preprocessing function and model into a standalone Python package
+- Add a command-line or REST inference interface
+- Evaluate calibrated thresholds on a separate operational period
+- Experiment with class weighting and stronger regularization
+- Improve performance on rare attack families
+- Use newer network traffic datasets or live network captures
+- Add automated tests and CI
+- Add model explainability using SHAP or permutation importance
 
-## Project files
+## Disclaimer
 
-- [Analysis notebook](IDS_Submission/IDS_Project_Final_Notebook_Ready_For_Submission.ipynb)
-- [Python requirements](IDS_Submission/requirements.txt)
-- [Project description](IDS_Project_Description.pdf)
+This project is intended for research and educational use. It should not be deployed as the sole security mechanism without independent validation, operational calibration, and additional monitoring controls.
+
